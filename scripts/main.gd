@@ -1,8 +1,10 @@
 extends Node3D
 
-const GRID_SIZE := 14
-const TILE_SIZE := 6.0
-const CLEAN_RADIUS := 4.0
+const GRID_SIZE := 20
+const TILE_SIZE := 9.0
+var clean_radius := 5.0
+var clean_interval := 0.22
+var upgrade_level := 0
 const SAVE_PATH := "user://mooncleaner_save.json"
 
 var player: CharacterBody3D
@@ -29,6 +31,10 @@ var camera_distance := 8.5
 var clean_timer := 0.0
 var drag_camera := false
 var last_touch_position := Vector2.ZERO
+var shop_panel: PanelContainer
+var shop_status: Label
+var upgrade_button: Button
+var sell_button: Button
 
 class VirtualJoystick extends Control:
 	signal vector_changed(value: Vector2)
@@ -113,7 +119,7 @@ func _process(delta: float) -> void:
 	camera.look_at(player.global_position + Vector3(0.0, 0.9, 0.0), Vector3.UP)
 	if clean_mode:
 		clean_timer += delta
-		if clean_timer >= 0.22:
+		if clean_timer >= clean_interval:
 			clean_timer = 0.0
 			_clean_nearby()
 	if clean_field:
@@ -133,7 +139,10 @@ func _physics_process(_delta: float) -> void:
 		direction = direction.normalized()
 	player.velocity.x = direction.x * 4.2
 	player.velocity.z = direction.z * 4.2
-	if not player.is_on_floor():
+	if player.global_position.y < -2.0:
+		player.global_position = Vector3(0, 2.0, 0)
+		player.velocity = Vector3.ZERO
+	elif not player.is_on_floor():
 		player.velocity.y -= 22.0 * get_physics_process_delta_time()
 	else:
 		player.velocity.y = 0.0
@@ -181,8 +190,13 @@ func _setup_world() -> void:
 	regolith_texture.width = 256
 	regolith_texture.height = 256
 	regolith_texture.noise = regolith_noise
+	regolith_texture.seamless = true
 	mat_dust.albedo_texture = regolith_texture
 	mat_clean.albedo_texture = regolith_texture
+	mat_dust.uv1_triplanar = true
+	mat_clean.uv1_triplanar = true
+	mat_dust.uv1_scale = Vector3(0.18, 0.18, 0.18)
+	mat_clean.uv1_scale = Vector3(0.18, 0.18, 0.18)
 	mat_suit = _material(Color(0.82, 0.84, 0.82), 0.55)
 	mat_accent = _material(Color(0.22, 0.78, 0.86), 0.45)
 	var world := WorldEnvironment.new()
@@ -204,17 +218,18 @@ func _setup_world() -> void:
 	floor_body.name = "LunarSurface"
 	var floor_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(92, 92)
+	plane.size = Vector2(220, 220)
 	floor_mesh.mesh = plane
 	floor_mesh.material_override = mat_ground
 	floor_body.add_child(floor_mesh)
 	var floor_shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(92, 0.3, 92)
+	box.size = Vector3(220, 0.3, 220)
 	floor_shape.shape = box
 	floor_shape.position.y = -0.16
 	floor_body.add_child(floor_shape)
 	add_child(floor_body)
+	_add_world_boundaries()
 	_add_crater(Vector3(-9, 0.02, -7), 3.2)
 	_add_crater(Vector3(10, 0.02, -11), 2.1)
 	_add_crater(Vector3(12, 0.02, 9), 3.7)
@@ -420,7 +435,7 @@ func _add_surface_details() -> void:
 	rng.seed = 4421
 	var pebble_mat := _material(Color(0.31, 0.32, 0.33), 1.0)
 	var glint_mat := _material(Color(0.49, 0.46, 0.39), 0.95)
-	for i in range(150):
+	for i in range(320):
 		var pebble := MeshInstance3D.new()
 		var pebble_mesh := SphereMesh.new()
 		var radius := rng.randf_range(0.035, 0.11)
@@ -428,7 +443,7 @@ func _add_surface_details() -> void:
 		pebble_mesh.height = radius * rng.randf_range(0.7, 1.4)
 		pebble.mesh = pebble_mesh
 		pebble.scale = Vector3(rng.randf_range(0.8, 1.8), 0.55, rng.randf_range(0.8, 1.6))
-		pebble.position = Vector3(rng.randf_range(-22, 22), 0.045, rng.randf_range(-22, 22))
+		pebble.position = Vector3(rng.randf_range(-84, 84), 0.045, rng.randf_range(-84, 84))
 		pebble.rotation.y = rng.randf_range(0.0, TAU)
 		pebble.material_override = glint_mat if i % 7 == 0 else pebble_mat
 		add_child(pebble)
@@ -473,7 +488,7 @@ func _add_rocks() -> void:
 		rock.mesh = rock_mesh
 		rock.scale = Vector3(rng.randf_range(0.8, 1.5), rng.randf_range(0.45, 0.9), rng.randf_range(0.8, 1.4))
 		var angle := rng.randf_range(0.0, TAU)
-		var distance := rng.randf_range(7.0, 21.0)
+		var distance := rng.randf_range(10.0, 76.0)
 		rock.position = Vector3(cos(angle) * distance, scale_value * 0.28, sin(angle) * distance)
 		rock.rotation = Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.0, TAU), rng.randf_range(-0.2, 0.2))
 		rock.material_override = rock_mat
@@ -490,7 +505,7 @@ func _add_stars() -> void:
 		sphere.height = sphere.radius * 2.0
 		star.mesh = sphere
 		star.material_override = star_mat
-		star.position = Vector3(rng.randf_range(-42, 42), rng.randf_range(13, 28), rng.randf_range(-42, 42))
+		star.position = Vector3(rng.randf_range(-100, 100), rng.randf_range(18, 48), rng.randf_range(-100, 100))
 		add_child(star)
 
 func _build_terrain() -> void:
@@ -629,8 +644,8 @@ func _build_player() -> void:
 func _build_cleaning_effects() -> void:
 	clean_field = MeshInstance3D.new()
 	var field_mesh := CylinderMesh.new()
-	field_mesh.top_radius = CLEAN_RADIUS
-	field_mesh.bottom_radius = CLEAN_RADIUS
+	field_mesh.top_radius = clean_radius
+	field_mesh.bottom_radius = clean_radius
 	field_mesh.height = 0.018
 	clean_field.mesh = field_mesh
 	var field_material := _material(Color(0.12, 0.72, 0.82, 0.15), 0.8)
@@ -731,6 +746,22 @@ func _build_hud() -> void:
 	clean_button.add_theme_stylebox_override("pressed", _panel_style(Color(0.22, 0.65, 0.72), Color(0.65, 0.96, 0.98)))
 	clean_button.pressed.connect(_toggle_cleaning)
 	root.add_child(clean_button)
+	var shop_button := Button.new()
+	shop_button.text = "МАГАЗИН / ПРОДАЖА"
+	shop_button.position = Vector2(-250, -174)
+	shop_button.size = Vector2(226, 58)
+	shop_button.anchor_left = 1.0
+	shop_button.anchor_right = 1.0
+	shop_button.anchor_top = 1.0
+	shop_button.anchor_bottom = 1.0
+	shop_button.add_theme_font_size_override("font_size", 15)
+	shop_button.add_theme_color_override("font_color", Color(0.82, 0.94, 0.98))
+	var shop_style := _panel_style(Color(0.045, 0.12, 0.17, 0.96), Color(0.25, 0.72, 0.82))
+	shop_button.add_theme_stylebox_override("normal", shop_style)
+	shop_button.add_theme_stylebox_override("hover", shop_style)
+	shop_button.pressed.connect(_toggle_shop)
+	root.add_child(shop_button)
+	_build_shop(root)
 	var save_button := Button.new()
 	save_button.text = "СОХРАНИТЬ"
 	save_button.position = Vector2(-148, 18)
@@ -794,7 +825,7 @@ func _clean_nearby() -> void:
 			continue
 		var tile_pos: Vector3 = tiles[i]["position"]
 		var distance := Vector2(tile_pos.x - player.position.x, tile_pos.z - player.position.z).length()
-		if distance <= CLEAN_RADIUS + TILE_SIZE * 0.45 and distance < best_distance:
+		if distance <= clean_radius + TILE_SIZE * 0.45 and distance < best_distance:
 			best_distance = distance
 			chosen = i
 	if chosen >= 0:
@@ -802,10 +833,11 @@ func _clean_nearby() -> void:
 		(tiles[chosen]["node"] as MeshInstance3D).material_override = mat_clean
 		cleaned_count += 1
 		dust_total += 3
-		credits += 2
 		changed = true
 	if changed:
 		_update_hud()
+		if shop_status:
+			_refresh_shop()
 		if cleaned_count >= tiles.size():
 			hint_label.text = "СЕКТОР ОЧИЩЕН  •  Отличная работа, оператор!"
 		_save_progress()
@@ -821,7 +853,7 @@ func _save_progress() -> void:
 	for i in range(tiles.size()):
 		if tiles[i]["clean"]:
 			cleaned_indices.append(i)
-	var data := {"cleaned_count": cleaned_count, "dust_total": dust_total, "credits": credits, "cleaned_tiles": cleaned_indices}
+	var data := {"cleaned_count": cleaned_count, "dust_total": dust_total, "credits": credits, "upgrade_level": upgrade_level, "cleaned_tiles": cleaned_indices}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(data))
@@ -841,6 +873,9 @@ func _load_progress() -> void:
 		cleaned_count = 0
 		dust_total = int(parsed.get("dust_total", 0))
 		credits = int(parsed.get("credits", 0))
+		upgrade_level = int(parsed.get("upgrade_level", 0))
+		clean_radius = 5.0 + float(upgrade_level) * 1.5
+		clean_interval = maxf(0.22 - float(upgrade_level) * 0.035, 0.09)
 		var stored_tiles = parsed.get("cleaned_tiles", [])
 		if stored_tiles is Array:
 			saved_tiles = stored_tiles
@@ -848,6 +883,127 @@ func _load_progress() -> void:
 
 func _add_world_boundaries() -> void:
 	var wall_shape := BoxShape3D.new()
+	var wall_material := _material(Color(0.12, 0.15, 0.19), 1.0)
+	for side in [-1.0, 1.0]:
+		for axis in [0, 1]:
+			var wall := StaticBody3D.new()
+			var visual := MeshInstance3D.new()
+			var mesh := BoxMesh.new()
+			var shape := CollisionShape3D.new()
+			var collision_box := BoxShape3D.new()
+			if axis == 0:
+				mesh.size = Vector3(2.0, 5.0, 190.0)
+				collision_box.size = mesh.size
+				wall.position = Vector3(side * 94.0, 2.0, 0.0)
+			else:
+				mesh.size = Vector3(190.0, 5.0, 2.0)
+				collision_box.size = mesh.size
+				wall.position = Vector3(0.0, 2.0, side * 94.0)
+			visual.mesh = mesh
+			visual.material_override = wall_material
+			visual.visible = false
+			wall.add_child(visual)
+			shape.shape = collision_box
+			wall.add_child(shape)
+			add_child(wall)
+
+
+func _build_shop(root: Control) -> void:
+	shop_panel = PanelContainer.new()
+	shop_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	shop_panel.position = Vector2(-220, -170)
+	shop_panel.size = Vector2(440, 340)
+	shop_panel.custom_minimum_size = Vector2(440, 340)
+	shop_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.045, 0.075, 0.98), Color(0.22, 0.68, 0.78)))
+	root.add_child(shop_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	shop_panel.add_child(box)
+	var title := Label.new()
+	title.text = "ЛУННАЯ БИРЖА / ОБОРУДОВАНИЕ"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_color_override("font_color", Color(0.55, 0.9, 0.96))
+	box.add_child(title)
+	shop_status = Label.new()
+	shop_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_status.add_theme_font_size_override("font_size", 15)
+	box.add_child(shop_status)
+	var info := Label.new()
+	info.text = "Сдайте собранную пыль и получите кредиты."
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.add_theme_font_size_override("font_size", 13)
+	info.add_theme_color_override("font_color", Color(0.7, 0.79, 0.87))
+	box.add_child(info)
+	sell_button = Button.new()
+	sell_button.text = "ПРОДАТЬ ВСЮ ПЫЛЬ  •  1 u = 1 КРЕДИТ"
+	sell_button.custom_minimum_size.y = 54
+	sell_button.pressed.connect(_sell_dust)
+	box.add_child(sell_button)
+	upgrade_button = Button.new()
+	upgrade_button.custom_minimum_size.y = 54
+	upgrade_button.pressed.connect(_buy_upgrade)
+	box.add_child(upgrade_button)
+	var close_button := Button.new()
+	close_button.text = "ЗАКРЫТЬ"
+	close_button.custom_minimum_size.y = 46
+	close_button.pressed.connect(func(): shop_panel.visible = false)
+	box.add_child(close_button)
+	shop_panel.visible = false
+	_refresh_shop()
+
+
+func _toggle_shop() -> void:
+	shop_panel.visible = not shop_panel.visible
+	_refresh_shop()
+
+
+func _refresh_shop() -> void:
+	if shop_status == null:
+		return
+	shop_status.text = "Пыль: %d u     Кредиты: %d" % [dust_total, credits]
+	var cost := 40 + upgrade_level * 60
+	upgrade_button.text = "УЛУЧШИТЬ ПЫЛЕСОС  •  %d КРЕДИТОВ  •  УР. %d/5" % [cost, upgrade_level]
+	upgrade_button.disabled = upgrade_level >= 5 or credits < cost
+	sell_button.disabled = dust_total <= 0
+
+
+func _sell_dust() -> void:
+	if dust_total <= 0:
+		shop_status.text = "На складе пока нет пыли для продажи."
+		return
+	var sold := dust_total
+	dust_total = 0
+	credits += sold
+	_save_progress()
+	_update_hud()
+	_refresh_shop()
+	shop_status.text = "Продано %d u пыли. Начислено %d кредитов." % [sold, sold]
+
+
+func _buy_upgrade() -> void:
+	if upgrade_level >= 5:
+		shop_status.text = "Оборудование уже улучшено до максимума."
+		return
+	var cost := 40 + upgrade_level * 60
+	if credits < cost:
+		shop_status.text = "Недостаточно кредитов для покупки."
+		return
+	credits -= cost
+	upgrade_level += 1
+	clean_radius = 5.0 + float(upgrade_level) * 1.5
+	clean_interval = maxf(0.22 - float(upgrade_level) * 0.035, 0.09)
+	if clean_field:
+		var field_mesh := clean_field.mesh as CylinderMesh
+		field_mesh.top_radius = clean_radius
+		field_mesh.bottom_radius = clean_radius
+	_save_progress()
+	_update_hud()
+	_refresh_shop()
+	shop_status.text = "Улучшение установлено. Радиус уборки: %.1f м." % clean_radius
+
+
+func _add_world_boundaries() -> void:
 	var wall_material := _material(Color(0.12, 0.15, 0.19), 1.0)
 	for side in [-1.0, 1.0]:
 		for axis in [0, 1]:
