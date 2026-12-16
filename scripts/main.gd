@@ -19,6 +19,8 @@ var hint_label: Label
 var clean_button: Button
 var move_buttons: Dictionary = {}
 var saved_tiles: Array = []
+var clean_field: MeshInstance3D
+var dust_effect: GPUParticles3D
 
 var mat_ground: StandardMaterial3D
 var mat_dust: StandardMaterial3D
@@ -31,6 +33,7 @@ func _ready() -> void:
 	_setup_world()
 	_build_terrain()
 	_build_player()
+	_build_cleaning_effects()
 	_build_hud()
 	_update_hud()
 
@@ -42,6 +45,12 @@ func _process(delta: float) -> void:
 	camera.look_at(player.global_position + Vector3(0.0, 1.0, 0.0), Vector3.UP)
 	if clean_mode:
 		_clean_nearby()
+	if clean_field:
+		clean_field.global_position = Vector3(player.global_position.x, 0.17, player.global_position.z)
+		clean_field.visible = clean_mode
+	if dust_effect:
+		dust_effect.global_position = player.global_position + Vector3(0.0, 0.35, -0.8)
+		dust_effect.emitting = clean_mode
 
 func _physics_process(_delta: float) -> void:
 	if player == null:
@@ -100,6 +109,7 @@ func _setup_world() -> void:
 	_add_crater(Vector3(10, 0.02, -11), 2.1)
 	_add_crater(Vector3(12, 0.02, 9), 3.7)
 	_add_outpost()
+	_add_rover()
 	_add_surface_details()
 	_add_rocks()
 	_add_earth()
@@ -220,6 +230,80 @@ func _add_outpost() -> void:
 	dish.rotation_degrees.x = -35
 	dish.material_override = _material(Color(0.72, 0.76, 0.79), 0.4)
 	add_child(dish)
+
+
+func _add_rover() -> void:
+	var rover := Node3D.new()
+	rover.position = Vector3(-1.8, 0.0, 7.4)
+	rover.rotation.y = deg_to_rad(-24)
+	add_child(rover)
+	var chassis := MeshInstance3D.new()
+	var chassis_mesh := BoxMesh.new()
+	chassis_mesh.size = Vector3(2.0, 0.42, 1.28)
+	chassis.mesh = chassis_mesh
+	chassis.position.y = 0.78
+	chassis.material_override = _material(Color(0.72, 0.75, 0.73), 0.62)
+	rover.add_child(chassis)
+	var lower := MeshInstance3D.new()
+	var lower_mesh := BoxMesh.new()
+	lower_mesh.size = Vector3(2.25, 0.2, 1.38)
+	lower.mesh = lower_mesh
+	lower.position.y = 0.52
+	lower.material_override = _material(Color(0.15, 0.20, 0.24), 0.75)
+	rover.add_child(lower)
+	var cabin := MeshInstance3D.new()
+	var cabin_mesh := BoxMesh.new()
+	cabin_mesh.size = Vector3(1.0, 0.62, 0.9)
+	cabin.mesh = cabin_mesh
+	cabin.position = Vector3(0.0, 1.28, -0.05)
+	cabin.material_override = _material(Color(0.18, 0.39, 0.49), 0.35)
+	rover.add_child(cabin)
+	for side in [-1.0, 1.0]:
+		for front_back in [-1.0, 1.0]:
+			var wheel := MeshInstance3D.new()
+			var wheel_mesh := CylinderMesh.new()
+			wheel_mesh.top_radius = 0.43
+			wheel_mesh.bottom_radius = 0.43
+			wheel_mesh.height = 0.24
+			wheel.mesh = wheel_mesh
+			wheel.position = Vector3(side * 1.0, 0.48, front_back * 0.46)
+			wheel.rotation.z = deg_to_rad(90)
+			wheel.material_override = _material(Color(0.09, 0.12, 0.15), 0.95)
+			rover.add_child(wheel)
+			var hub := MeshInstance3D.new()
+			var hub_mesh := CylinderMesh.new()
+			hub_mesh.top_radius = 0.17
+			hub_mesh.bottom_radius = 0.17
+			hub_mesh.height = 0.255
+			hub.mesh = hub_mesh
+			hub.position = wheel.position
+			hub.rotation.z = deg_to_rad(90)
+			hub.material_override = _material(Color(0.58, 0.65, 0.68), 0.45)
+			rover.add_child(hub)
+	for side in [-1.0, 1.0]:
+		var lamp := MeshInstance3D.new()
+		var lamp_mesh := SphereMesh.new()
+		lamp_mesh.radius = 0.11
+		lamp.mesh = lamp_mesh
+		lamp.position = Vector3(side * 0.62, 0.82, -0.68)
+		lamp.material_override = mat_accent
+		rover.add_child(lamp)
+	var sensor := MeshInstance3D.new()
+	var sensor_mesh := CylinderMesh.new()
+	sensor_mesh.top_radius = 0.08
+	sensor_mesh.bottom_radius = 0.12
+	sensor_mesh.height = 0.55
+	sensor.mesh = sensor_mesh
+	sensor.position = Vector3(0.0, 1.78, 0.25)
+	sensor.material_override = _material(Color(0.9, 0.48, 0.16), 0.4)
+	rover.add_child(sensor)
+	var cargo := MeshInstance3D.new()
+	var cargo_mesh := BoxMesh.new()
+	cargo_mesh.size = Vector3(0.72, 0.34, 0.65)
+	cargo.mesh = cargo_mesh
+	cargo.position = Vector3(0.0, 1.18, 0.78)
+	cargo.material_override = _material(Color(0.25, 0.32, 0.36), 0.7)
+	rover.add_child(cargo)
 
 func _add_surface_details() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -431,6 +515,43 @@ func _build_player() -> void:
 	add_child(camera)
 	camera.look_at(player.global_position, Vector3.UP)
 
+
+func _build_cleaning_effects() -> void:
+	clean_field = MeshInstance3D.new()
+	var field_mesh := CylinderMesh.new()
+	field_mesh.top_radius = CLEAN_RADIUS
+	field_mesh.bottom_radius = CLEAN_RADIUS
+	field_mesh.height = 0.018
+	clean_field.mesh = field_mesh
+	var field_material := _material(Color(0.12, 0.72, 0.82, 0.15), 0.8)
+	field_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	field_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	clean_field.material_override = field_material
+	clean_field.visible = false
+	add_child(clean_field)
+	dust_effect = GPUParticles3D.new()
+	dust_effect.amount = 18
+	dust_effect.lifetime = 0.7
+	dust_effect.emitting = false
+	dust_effect.visibility_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4))
+	var particle_process := ParticleProcessMaterial.new()
+	particle_process.direction = Vector3(0.0, 1.0, 0.0)
+	particle_process.spread = 48.0
+	particle_process.initial_velocity_min = 0.3
+	particle_process.initial_velocity_max = 1.0
+	particle_process.gravity = Vector3(0.0, 0.25, 0.0)
+	particle_process.scale_min = 0.04
+	particle_process.scale_max = 0.11
+	dust_effect.process_material = particle_process
+	var particle_mesh := SphereMesh.new()
+	particle_mesh.radius = 0.06
+	particle_mesh.height = 0.12
+	var particle_material := _material(Color(0.72, 0.66, 0.54, 0.72), 1.0)
+	particle_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dust_effect.draw_pass_1 = particle_mesh
+	dust_effect.material_override = particle_material
+	add_child(dust_effect)
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "HUD"
@@ -447,7 +568,7 @@ func _build_hud() -> void:
 	top_box.add_theme_constant_override("separation", 3)
 	top.add_child(top_box)
 	var title := Label.new()
-	title.text = "MOON CLEANER   /   SECTOR 01"
+	title.text = "ЛУННАЯ СЛУЖБА   /   СЕКТОР 01"
 	title.add_theme_font_size_override("font_size", 17)
 	title.add_theme_color_override("font_color", Color(0.55, 0.88, 0.94))
 	top_box.add_child(title)
@@ -466,7 +587,7 @@ func _build_hud() -> void:
 	progress_label.add_theme_font_size_override("font_size", 16)
 	progress_panel.add_child(progress_label)
 	hint_label = Label.new()
-	hint_label.text = "ЗАДАНИЕ 01  •  Очистить пыль вокруг посадочной зоны"
+	hint_label.text = "ЗАДАНИЕ 01  •  Очистите площадку рядом с базой"
 	hint_label.position = Vector2(22, 190)
 	hint_label.add_theme_font_size_override("font_size", 15)
 	hint_label.add_theme_color_override("font_color", Color(0.78, 0.84, 0.91))
