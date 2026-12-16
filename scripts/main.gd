@@ -69,6 +69,34 @@ func _physics_process(_delta: float) -> void:
 		var look_dir := Vector3(direction.x, 0, direction.z)
 		player.rotation.y = lerp_angle(player.rotation.y, atan2(-look_dir.x, -look_dir.z), 0.18)
 
+
+func _input(event: InputEvent) -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			drag_camera = event.position.x >= viewport_size.x * 0.42 and event.position.y < viewport_size.y - 118.0
+			last_touch_position = event.position
+		else:
+			drag_camera = false
+	elif event is InputEventScreenDrag and drag_camera:
+		var delta := event.position - last_touch_position
+		last_touch_position = event.position
+		camera_yaw -= delta.x * 0.006
+		camera_pitch = clamp(camera_pitch - delta.y * 0.004, 0.22, 0.92)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			drag_camera = event.position.x >= viewport_size.x * 0.42 and event.position.y < viewport_size.y - 118.0
+			last_touch_position = event.position
+		else:
+			drag_camera = false
+	elif event is InputEventMouseMotion and drag_camera:
+		var delta := event.position - last_touch_position
+		last_touch_position = event.position
+		camera_yaw -= delta.x * 0.006
+		camera_pitch = clamp(camera_pitch - delta.y * 0.004, 0.22, 0.92)
+	elif event is InputEventScreenPinch:
+		camera_distance = clamp(camera_distance - event.relative * 0.012, 6.0, 15.0)
+
 func _setup_world() -> void:
 	mat_ground = _material(Color(0.19, 0.21, 0.24), 0.95)
 	mat_dust = _material(Color(0.66, 0.61, 0.49), 0.95)
@@ -564,6 +592,7 @@ func _build_hud() -> void:
 	top.size = Vector2(440, 86)
 	top.add_theme_stylebox_override("panel", _panel_style(Color(0.035, 0.055, 0.085, 0.92), Color(0.20, 0.42, 0.52, 0.8)))
 	root.add_child(top)
+	top.add_theme_constant_override("margin_left", 8)
 	var top_box := VBoxContainer.new()
 	top_box.add_theme_constant_override("separation", 3)
 	top.add_child(top_box)
@@ -587,7 +616,7 @@ func _build_hud() -> void:
 	progress_label.add_theme_font_size_override("font_size", 16)
 	progress_panel.add_child(progress_label)
 	hint_label = Label.new()
-	hint_label.text = "ЗАДАНИЕ 01  •  Очистите площадку рядом с базой"
+	hint_label.text = "ПРОВЕДИТЕ ПАЛЬЦЕМ СПРАВА, ЧТОБЫ ПОВЕРНУТЬ КАМЕРУ"
 	hint_label.position = Vector2(22, 190)
 	hint_label.add_theme_font_size_override("font_size", 15)
 	hint_label.add_theme_color_override("font_color", Color(0.78, 0.84, 0.91))
@@ -604,7 +633,7 @@ func _build_hud() -> void:
 	clean_button.anchor_right = 1.0
 	clean_button.anchor_top = 1.0
 	clean_button.anchor_bottom = 1.0
-	clean_button.add_theme_font_size_override("font_size", 17)
+	clean_button.add_theme_font_size_override("font_size", 16)
 	clean_button.add_theme_color_override("font_color", Color(0.04, 0.09, 0.12))
 	var clean_style := _panel_style(Color(0.38, 0.84, 0.88), Color(0.65, 0.96, 0.98))
 	clean_button.add_theme_stylebox_override("normal", clean_style)
