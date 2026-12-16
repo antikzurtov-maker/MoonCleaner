@@ -99,6 +99,8 @@ func _setup_world() -> void:
 	_add_crater(Vector3(-9, 0.02, -7), 3.2)
 	_add_crater(Vector3(10, 0.02, -11), 2.1)
 	_add_crater(Vector3(12, 0.02, 9), 3.7)
+	_add_outpost()
+	_add_rocks()
 	_add_stars()
 
 func _material(color: Color, roughness: float) -> StandardMaterial3D:
@@ -125,6 +127,83 @@ func _add_crater(pos: Vector3, radius: float) -> void:
 	center.position = pos + Vector3(0, -0.06, 0)
 	center.material_override = _material(Color(0.13, 0.15, 0.18), 1.0)
 	add_child(center)
+
+
+func _add_outpost() -> void:
+	var pad := MeshInstance3D.new()
+	var pad_mesh := CylinderMesh.new()
+	pad_mesh.top_radius = 3.4
+	pad_mesh.bottom_radius = 3.4
+	pad_mesh.height = 0.22
+	pad.mesh = pad_mesh
+	pad.position = Vector3(-8.0, 0.12, 5.0)
+	pad.material_override = _material(Color(0.23, 0.27, 0.30), 0.8)
+	add_child(pad)
+	var ring := MeshInstance3D.new()
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 3.05
+	ring_mesh.outer_radius = 3.12
+	ring.mesh = ring_mesh
+	ring.position = Vector3(-8.0, 0.25, 5.0)
+	ring.material_override = mat_accent
+	add_child(ring)
+	var habitat := MeshInstance3D.new()
+	var habitat_mesh := BoxMesh.new()
+	habitat_mesh.size = Vector3(3.4, 2.2, 2.5)
+	habitat.mesh = habitat_mesh
+	habitat.position = Vector3(-8.0, 1.25, 5.0)
+	habitat.material_override = _material(Color(0.28, 0.34, 0.40), 0.65)
+	add_child(habitat)
+	var window := MeshInstance3D.new()
+	var window_mesh := BoxMesh.new()
+	window_mesh.size = Vector3(1.4, 0.62, 0.08)
+	window.mesh = window_mesh
+	window.position = Vector3(-8.0, 1.45, 3.72)
+	window.material_override = mat_accent
+	add_child(window)
+	for side in [-1.0, 1.0]:
+		var panel := MeshInstance3D.new()
+		var panel_mesh := BoxMesh.new()
+		panel_mesh.size = Vector3(2.4, 0.08, 1.15)
+		panel.mesh = panel_mesh
+		panel.position = Vector3(-8.0 + side * 3.2, 1.8, 5.0)
+		panel.rotation.z = -0.12 * side
+		panel.material_override = _material(Color(0.08, 0.18, 0.29), 0.35)
+		add_child(panel)
+	var mast := MeshInstance3D.new()
+	var mast_mesh := CylinderMesh.new()
+	mast_mesh.top_radius = 0.035
+	mast_mesh.bottom_radius = 0.07
+	mast_mesh.height = 3.8
+	mast.mesh = mast_mesh
+	mast.position = Vector3(-5.5, 2.0, 6.0)
+	mast.material_override = _material(Color(0.62, 0.68, 0.72), 0.5)
+	add_child(mast)
+	var beacon := OmniLight3D.new()
+	beacon.position = Vector3(-5.5, 3.7, 6.0)
+	beacon.light_color = Color(0.22, 0.82, 0.92)
+	beacon.light_energy = 1.4
+	beacon.omni_range = 7.0
+	add_child(beacon)
+
+func _add_rocks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2086
+	var rock_mat := _material(Color(0.25, 0.27, 0.29), 1.0)
+	for i in range(26):
+		var rock := MeshInstance3D.new()
+		var rock_mesh := SphereMesh.new()
+		var scale_value := rng.randf_range(0.35, 1.0)
+		rock_mesh.radius = scale_value
+		rock_mesh.height = scale_value * 1.3
+		rock.mesh = rock_mesh
+		rock.scale = Vector3(rng.randf_range(0.8, 1.5), rng.randf_range(0.45, 0.9), rng.randf_range(0.8, 1.4))
+		var angle := rng.randf_range(0.0, TAU)
+		var distance := rng.randf_range(7.0, 21.0)
+		rock.position = Vector3(cos(angle) * distance, scale_value * 0.28, sin(angle) * distance)
+		rock.rotation = Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.0, TAU), rng.randf_range(-0.2, 0.2))
+		rock.material_override = rock_mat
+		add_child(rock)
 
 func _add_stars() -> void:
 	var rng := RandomNumberGenerator.new()
