@@ -1,8 +1,8 @@
 extends Node3D
 
-const GRID_SIZE := 10
-const TILE_SIZE := 3.8
-const CLEAN_RADIUS := 5.2
+const GRID_SIZE := 14
+const TILE_SIZE := 6.0
+const CLEAN_RADIUS := 4.0
 const SAVE_PATH := "user://mooncleaner_save.json"
 
 var player: CharacterBody3D
@@ -22,6 +22,70 @@ var saved_tiles: Array = []
 var clean_field: MeshInstance3D
 var dust_effect: GPUParticles3D
 
+var joystick: VirtualJoystick
+var camera_yaw := 0.0
+var camera_pitch := 0.48
+var camera_distance := 8.5
+var clean_timer := 0.0
+
+class VirtualJoystick extends Control:
+	signal vector_changed(value: Vector2)
+	var stick_value := Vector2.ZERO
+	var knob_offset := Vector2.ZERO
+	var pointer_id := -1
+	var mouse_active := false
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		queue_redraw()
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			if event.pressed and pointer_id == -1:
+				pointer_id = event.index
+				_update_stick(event.position)
+				accept_event()
+			elif not event.pressed and event.index == pointer_id:
+				pointer_id = -1
+				_reset_stick()
+				accept_event()
+		elif event is InputEventScreenDrag and event.index == pointer_id:
+			_update_stick(event.position)
+			accept_event()
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			mouse_active = event.pressed
+			if mouse_active:
+				_update_stick(event.position)
+			else:
+				_reset_stick()
+			accept_event()
+		elif event is InputEventMouseMotion and mouse_active:
+			_update_stick(event.position)
+			accept_event()
+	func _update_stick(point: Vector2) -> void:
+		var center := size * 0.5
+		var radius := min(size.x, size.y) * 0.34
+		var delta := point - center
+		if delta.length() > radius:
+			delta = delta.normalized() * radius
+		knob_offset = delta
+		stick_value = Vector2(delta.x / radius, delta.y / radius)
+		if stick_value.length() < 0.12:
+			stick_value = Vector2.ZERO
+		vector_changed.emit(stick_value)
+		queue_redraw()
+	func _reset_stick() -> void:
+		stick_value = Vector2.ZERO
+		knob_offset = Vector2.ZERO
+		vector_changed.emit(stick_value)
+		queue_redraw()
+	func _draw() -> void:
+		var center := size * 0.5
+		var radius := min(size.x, size.y) * 0.34
+		draw_circle(center, radius + 7.0, Color(0.01, 0.025, 0.045, 0.42))
+		draw_circle(center, radius, Color(0.035, 0.075, 0.11, 0.72))
+		draw_arc(center, radius, 0.0, TAU, 64, Color(0.28, 0.72, 0.82, 0.85), 2.0, true)
+		draw_circle(center + knob_offset, radius * 0.48, Color(0.12, 0.62, 0.72, 0.92))
+		draw_arc(center + knob_offset, radius * 0.48, 0.0, TAU, 48, Color(0.72, 0.96, 0.98, 0.95), 2.0, true)
+
 var mat_ground: StandardMaterial3D
 var mat_dust: StandardMaterial3D
 var mat_clean: StandardMaterial3D
@@ -40,11 +104,16 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if player == null:
 		return
-	var target := player.global_position + Vector3(0.0, 7.5, 10.5)
-	camera.global_position = camera.global_position.lerp(target, min(delta * 4.0, 1.0))
-	camera.look_at(player.global_position + Vector3(0.0, 1.0, 0.0), Vector3.UP)
+	var horizontal := cos(camera_pitch) * camera_distance
+	var offset := Vector3(sin(camera_yaw) * horizontal, sin(camera_pitch) * camera_distance, cos(camera_yaw) * horizontal)
+	var target := player.global_position + offset
+	camera.global_position = camera.global_position.lerp(target, min(delta * 7.0, 1.0))
+	camera.look_at(player.global_position + Vector3(0.0, 0.9, 0.0), Vector3.UP)
 	if clean_mode:
-		_clean_nearby()
+		clean_timer += delta
+		if clean_timer >= 0.22:
+			clean_timer = 0.0
+			_clean_nearby()
 	if clean_field:
 		clean_field.global_position = Vector3(player.global_position.x, 0.17, player.global_position.z)
 		clean_field.visible = clean_mode
@@ -55,11 +124,13 @@ func _process(delta: float) -> void:
 func _physics_process(_delta: float) -> void:
 	if player == null:
 		return
-	var direction := Vector3(move_state.x, 0.0, move_state.y)
+	var forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw))
+	var right := Vector3(-forward.z, 0.0, forward.x)
+	var direction := right * move_state.x + forward * move_state.y
 	if direction.length() > 1.0:
 		direction = direction.normalized()
-	player.velocity.x = direction.x * 5.0
-	player.velocity.z = direction.z * 5.0
+	player.velocity.x = direction.x * 4.2
+	player.velocity.z = direction.z * 4.2
 	if not player.is_on_floor():
 		player.velocity.y -= 22.0 * get_physics_process_delta_time()
 	else:
@@ -94,13 +165,22 @@ func _input(event: InputEvent) -> void:
 		last_touch_position = event.position
 		camera_yaw -= delta.x * 0.006
 		camera_pitch = clamp(camera_pitch - delta.y * 0.004, 0.22, 0.92)
-	elif event is InputEventScreenPinch:
-		camera_distance = clamp(camera_distance - event.relative * 0.012, 6.0, 15.0)
+	
 
 func _setup_world() -> void:
-	mat_ground = _material(Color(0.19, 0.21, 0.24), 0.95)
-	mat_dust = _material(Color(0.66, 0.61, 0.49), 0.95)
-	mat_clean = _material(Color(0.34, 0.37, 0.40), 0.9)
+	mat_ground = _material(Color(0.24, 0.25, 0.27), 1.0)
+	mat_dust = _material(Color(0.48, 0.45, 0.39), 1.0)
+	mat_clean = _material(Color(0.29, 0.30, 0.31), 1.0)
+	var regolith_noise := FastNoiseLite.new()
+	regolith_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	regolith_noise.frequency = 0.075
+	regolith_noise.fractal_octaves = 3
+	var regolith_texture := NoiseTexture2D.new()
+	regolith_texture.width = 256
+	regolith_texture.height = 256
+	regolith_texture.noise = regolith_noise
+	mat_dust.albedo_texture = regolith_texture
+	mat_clean.albedo_texture = regolith_texture
 	mat_suit = _material(Color(0.82, 0.84, 0.82), 0.55)
 	mat_accent = _material(Color(0.22, 0.78, 0.86), 0.45)
 	var world := WorldEnvironment.new()
@@ -122,13 +202,13 @@ func _setup_world() -> void:
 	floor_body.name = "LunarSurface"
 	var floor_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(48, 48)
+	plane.size = Vector2(92, 92)
 	floor_mesh.mesh = plane
 	floor_mesh.material_override = mat_ground
 	floor_body.add_child(floor_mesh)
 	var floor_shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(48, 0.3, 48)
+	box.size = Vector3(92, 0.3, 92)
 	floor_shape.shape = box
 	floor_shape.position.y = -0.16
 	floor_body.add_child(floor_shape)
@@ -416,7 +496,7 @@ func _build_terrain() -> void:
 		for z in range(GRID_SIZE):
 			var tile := MeshInstance3D.new()
 			var mesh := BoxMesh.new()
-			mesh.size = Vector3(TILE_SIZE - 0.08, 0.07, TILE_SIZE - 0.08)
+			mesh.size = Vector3(TILE_SIZE - 0.015, 0.07, TILE_SIZE - 0.015)
 			tile.mesh = mesh
 			tile.position = Vector3((x - GRID_SIZE / 2.0 + 0.5) * TILE_SIZE, 0.09, (z - GRID_SIZE / 2.0 + 0.5) * TILE_SIZE)
 			var tile_index := tiles.size()
@@ -537,9 +617,9 @@ func _build_player() -> void:
 	player.add_child(tool)
 	add_child(player)
 	camera = Camera3D.new()
-	camera.position = Vector3(0, 7.5, 10.5)
+	camera.position = Vector3(0, 5.5, 8.0)
 	camera.current = true
-	camera.fov = 58
+	camera.fov = 68
 	add_child(camera)
 	camera.look_at(player.global_position, Vector3.UP)
 
@@ -558,7 +638,7 @@ func _build_cleaning_effects() -> void:
 	clean_field.visible = false
 	add_child(clean_field)
 	dust_effect = GPUParticles3D.new()
-	dust_effect.amount = 18
+	dust_effect.amount = 36
 	dust_effect.lifetime = 0.7
 	dust_effect.emitting = false
 	dust_effect.visibility_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 4, 4))
@@ -621,14 +701,22 @@ func _build_hud() -> void:
 	hint_label.add_theme_font_size_override("font_size", 15)
 	hint_label.add_theme_color_override("font_color", Color(0.78, 0.84, 0.91))
 	root.add_child(hint_label)
-	_add_move_button(root, "↑", Vector2(92, -154), Vector2(64, 58), Vector2(0, -1))
-	_add_move_button(root, "↓", Vector2(92, -24), Vector2(64, 58), Vector2(0, 1))
-	_add_move_button(root, "←", Vector2(22, -89), Vector2(64, 58), Vector2(-1, 0))
-	_add_move_button(root, "→", Vector2(162, -89), Vector2(64, 58), Vector2(1, 0))
+	joystick = VirtualJoystick.new()
+	joystick.name = "MovementJoystick"
+	joystick.anchor_left = 0.0
+	joystick.anchor_right = 0.0
+	joystick.anchor_top = 1.0
+	joystick.anchor_bottom = 1.0
+	joystick.offset_left = 20
+	joystick.offset_top = -178
+	joystick.offset_right = 180
+	joystick.offset_bottom = -18
+	joystick.vector_changed.connect(func(value: Vector2): move_state = Vector2(value.x, -value.y))
+	root.add_child(joystick)
 	clean_button = Button.new()
-	clean_button.text = "▶  НАЧАТЬ ОЧИСТКУ"
-	clean_button.position = Vector2(-260, -100)
-	clean_button.size = Vector2(238, 72)
+	clean_button.text = "▶  ОЧИСТКА"
+	clean_button.position = Vector2(-214, -94)
+	clean_button.size = Vector2(190, 66)
 	clean_button.anchor_left = 1.0
 	clean_button.anchor_right = 1.0
 	clean_button.anchor_top = 1.0
@@ -642,9 +730,9 @@ func _build_hud() -> void:
 	clean_button.pressed.connect(_toggle_cleaning)
 	root.add_child(clean_button)
 	var save_button := Button.new()
-	save_button.text = "СОХР."
-	save_button.position = Vector2(-72, 18)
-	save_button.size = Vector2(52, 48)
+	save_button.text = "СОХРАНИТЬ"
+	save_button.position = Vector2(-148, 18)
+	save_button.size = Vector2(128, 48)
 	save_button.anchor_left = 1.0
 	save_button.anchor_right = 1.0
 	save_button.add_theme_font_size_override("font_size", 20)
@@ -690,24 +778,30 @@ func _panel_style(fill: Color, border: Color) -> StyleBoxFlat:
 
 func _toggle_cleaning() -> void:
 	clean_mode = not clean_mode
-	clean_button.text = "Ⅱ  ПРИОСТАНОВИТЬ" if clean_mode else "▶  НАЧАТЬ ОЧИСТКУ"
+	clean_button.text = "Ⅱ  ПАУЗА" if clean_mode else "▶  ОЧИСТКА"
 	if clean_mode:
 		_clean_nearby()
 	_update_hud()
 
 func _clean_nearby() -> void:
 	var changed := false
-	for tile_data in tiles:
-		if tile_data["clean"]:
+	var chosen := -1
+	var best_distance := INF
+	for i in range(tiles.size()):
+		if tiles[i]["clean"]:
 			continue
-		var tile_pos: Vector3 = tile_data["position"]
-		if Vector2(tile_pos.x - player.position.x, tile_pos.z - player.position.z).length() <= CLEAN_RADIUS:
-			tile_data["clean"] = true
-			(tile_data["node"] as MeshInstance3D).material_override = mat_clean
-			cleaned_count += 1
-			dust_total += 3
-			credits += 2
-			changed = true
+		var tile_pos: Vector3 = tiles[i]["position"]
+		var distance := Vector2(tile_pos.x - player.position.x, tile_pos.z - player.position.z).length()
+		if distance <= CLEAN_RADIUS + TILE_SIZE * 0.45 and distance < best_distance:
+			best_distance = distance
+			chosen = i
+	if chosen >= 0:
+		tiles[chosen]["clean"] = true
+		(tiles[chosen]["node"] as MeshInstance3D).material_override = mat_clean
+		cleaned_count += 1
+		dust_total += 3
+		credits += 2
+		changed = true
 	if changed:
 		_update_hud()
 		if cleaned_count >= tiles.size():
