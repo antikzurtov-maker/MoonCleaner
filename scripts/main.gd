@@ -100,7 +100,9 @@ func _setup_world() -> void:
 	_add_crater(Vector3(10, 0.02, -11), 2.1)
 	_add_crater(Vector3(12, 0.02, 9), 3.7)
 	_add_outpost()
+	_add_surface_details()
 	_add_rocks()
+	_add_earth()
 	_add_stars()
 
 func _material(color: Color, roughness: float) -> StandardMaterial3D:
@@ -185,6 +187,84 @@ func _add_outpost() -> void:
 	beacon.light_energy = 1.4
 	beacon.omni_range = 7.0
 	add_child(beacon)
+	var door := MeshInstance3D.new()
+	var door_mesh := BoxMesh.new()
+	door_mesh.size = Vector3(1.05, 1.7, 0.12)
+	door.mesh = door_mesh
+	door.position = Vector3(-8.0, 1.05, 3.68)
+	door.material_override = _material(Color(0.12, 0.19, 0.25), 0.55)
+	add_child(door)
+	var door_light := MeshInstance3D.new()
+	var door_light_mesh := BoxMesh.new()
+	door_light_mesh.size = Vector3(0.12, 0.48, 0.05)
+	door_light.mesh = door_light_mesh
+	door_light.position = Vector3(-7.28, 1.55, 3.6)
+	door_light.material_override = mat_accent
+	add_child(door_light)
+	for side in [-1.0, 1.0]:
+		var support := MeshInstance3D.new()
+		var support_mesh := CylinderMesh.new()
+		support_mesh.top_radius = 0.07
+		support_mesh.bottom_radius = 0.11
+		support_mesh.height = 1.7
+		support.mesh = support_mesh
+		support.position = Vector3(-8.0 + side * 1.45, 0.95, 6.25)
+		support.material_override = _material(Color(0.48, 0.53, 0.57), 0.55)
+		add_child(support)
+	var dish := MeshInstance3D.new()
+	var dish_mesh := SphereMesh.new()
+	dish_mesh.radius = 0.7
+	dish_mesh.height = 0.25
+	dish.mesh = dish_mesh
+	dish.position = Vector3(-5.5, 3.8, 6.0)
+	dish.rotation_degrees.x = -35
+	dish.material_override = _material(Color(0.72, 0.76, 0.79), 0.4)
+	add_child(dish)
+
+func _add_surface_details() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4421
+	var pebble_mat := _material(Color(0.31, 0.32, 0.33), 1.0)
+	var glint_mat := _material(Color(0.49, 0.46, 0.39), 0.95)
+	for i in range(150):
+		var pebble := MeshInstance3D.new()
+		var pebble_mesh := SphereMesh.new()
+		var radius := rng.randf_range(0.035, 0.11)
+		pebble_mesh.radius = radius
+		pebble_mesh.height = radius * rng.randf_range(0.7, 1.4)
+		pebble.mesh = pebble_mesh
+		pebble.scale = Vector3(rng.randf_range(0.8, 1.8), 0.55, rng.randf_range(0.8, 1.6))
+		pebble.position = Vector3(rng.randf_range(-22, 22), 0.045, rng.randf_range(-22, 22))
+		pebble.rotation.y = rng.randf_range(0.0, TAU)
+		pebble.material_override = glint_mat if i % 7 == 0 else pebble_mat
+		add_child(pebble)
+	for i in range(16):
+		var marker := MeshInstance3D.new()
+		var marker_mesh := BoxMesh.new()
+		marker_mesh.size = Vector3(0.08, 0.025, 0.8)
+		marker.mesh = marker_mesh
+		marker.position = Vector3(-8.0 + cos(float(i) * TAU / 16.0) * 2.65, 0.27, 5.0 + sin(float(i) * TAU / 16.0) * 2.65)
+		marker.rotation.y = -float(i) * TAU / 16.0
+		marker.material_override = mat_accent
+		add_child(marker)
+
+func _add_earth() -> void:
+	var earth := MeshInstance3D.new()
+	var earth_mesh := SphereMesh.new()
+	earth_mesh.radius = 2.15
+	earth_mesh.height = 4.3
+	earth.mesh = earth_mesh
+	earth.position = Vector3(28.0, 17.0, -32.0)
+	var earth_mat := _material(Color(0.10, 0.28, 0.48), 0.35)
+	earth_mat.metallic = 0.08
+	earth.material_override = earth_mat
+	add_child(earth)
+	var glow := OmniLight3D.new()
+	glow.position = earth.position
+	glow.light_color = Color(0.12, 0.36, 0.75)
+	glow.light_energy = 0.35
+	glow.omni_range = 8.0
+	add_child(glow)
 
 func _add_rocks() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -245,29 +325,104 @@ func _build_player() -> void:
 	capsule.height = 1.8
 	collision.shape = capsule
 	player.add_child(collision)
-	var body := MeshInstance3D.new()
-	var body_mesh := CapsuleMesh.new()
-	body_mesh.radius = 0.42
-	body_mesh.height = 1.8
-	body.mesh = body_mesh
-	body.material_override = mat_suit
-	player.add_child(body)
+	var suit_mat := _material(Color(0.79, 0.83, 0.83), 0.52)
+	var dark_mat := _material(Color(0.11, 0.17, 0.22), 0.7)
+	var orange_mat := _material(Color(0.95, 0.48, 0.16), 0.55)
+	var emissive := _material(Color(0.18, 0.76, 0.88), 0.35)
+	emissive.emission_enabled = true
+	emissive.emission = Color(0.08, 0.42, 0.55)
+	var torso := MeshInstance3D.new()
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.39
+	torso_mesh.height = 1.12
+	torso.mesh = torso_mesh
+	torso.position.y = -0.05
+	torso.material_override = suit_mat
+	player.add_child(torso)
+	var helmet := MeshInstance3D.new()
+	var helmet_mesh := SphereMesh.new()
+	helmet_mesh.radius = 0.48
+	helmet_mesh.height = 0.88
+	helmet.mesh = helmet_mesh
+	helmet.position.y = 0.62
+	helmet.material_override = suit_mat
+	player.add_child(helmet)
+	var visor_rim := MeshInstance3D.new()
+	var rim_mesh := TorusMesh.new()
+	rim_mesh.inner_radius = 0.29
+	rim_mesh.outer_radius = 0.34
+	visor_rim.mesh = rim_mesh
+	visor_rim.position = Vector3(0, 0.63, -0.31)
+	visor_rim.rotation.x = deg_to_rad(90)
+	visor_rim.scale = Vector3(1.0, 0.78, 1.0)
+	visor_rim.material_override = dark_mat
+	player.add_child(visor_rim)
 	var visor := MeshInstance3D.new()
 	var visor_mesh := SphereMesh.new()
-	visor_mesh.radius = 0.29
-	visor_mesh.height = 0.32
+	visor_mesh.radius = 0.31
+	visor_mesh.height = 0.3
 	visor.mesh = visor_mesh
-	visor.position = Vector3(0, 0.43, -0.28)
-	visor.scale = Vector3(1.0, 0.72, 0.42)
-	visor.material_override = mat_accent
+	visor.position = Vector3(0, 0.64, -0.32)
+	visor.scale = Vector3(1.0, 0.58, 0.28)
+	visor.material_override = emissive
 	player.add_child(visor)
-	var pack := MeshInstance3D.new()
+	var backpack := MeshInstance3D.new()
 	var pack_mesh := BoxMesh.new()
-	pack_mesh.size = Vector3(0.68, 0.72, 0.32)
-	pack.mesh = pack_mesh
-	pack.position = Vector3(0, 0.05, 0.48)
-	pack.material_override = _material(Color(0.15, 0.21, 0.28), 0.7)
-	player.add_child(pack)
+	pack_mesh.size = Vector3(0.72, 0.84, 0.38)
+	backpack.mesh = pack_mesh
+	backpack.position = Vector3(0, 0.02, 0.48)
+	backpack.material_override = dark_mat
+	player.add_child(backpack)
+	for side in [-1.0, 1.0]:
+		var tank := MeshInstance3D.new()
+		var tank_mesh := CylinderMesh.new()
+		tank_mesh.top_radius = 0.13
+		tank_mesh.bottom_radius = 0.15
+		tank_mesh.height = 0.65
+		tank.mesh = tank_mesh
+		tank.position = Vector3(side * 0.27, 0.04, 0.72)
+		tank.material_override = suit_mat
+		player.add_child(tank)
+		var arm := MeshInstance3D.new()
+		var arm_mesh := CapsuleMesh.new()
+		arm_mesh.radius = 0.14
+		arm_mesh.height = 0.82
+		arm.mesh = arm_mesh
+		arm.position = Vector3(side * 0.48, -0.13, -0.02)
+		arm.rotation.z = side * deg_to_rad(-13)
+		arm.material_override = suit_mat
+		player.add_child(arm)
+		var glove := MeshInstance3D.new()
+		var glove_mesh := SphereMesh.new()
+		glove_mesh.radius = 0.17
+		glove.mesh = glove_mesh
+		glove.position = Vector3(side * 0.52, -0.52, -0.02)
+		glove.material_override = dark_mat
+		player.add_child(glove)
+		var boot := MeshInstance3D.new()
+		var boot_mesh := BoxMesh.new()
+		boot_mesh.size = Vector3(0.3, 0.2, 0.42)
+		boot.mesh = boot_mesh
+		boot.position = Vector3(side * 0.2, -0.83, -0.04)
+		boot.material_override = dark_mat
+		player.add_child(boot)
+	var chest_badge := MeshInstance3D.new()
+	var badge_mesh := BoxMesh.new()
+	badge_mesh.size = Vector3(0.22, 0.16, 0.035)
+	chest_badge.mesh = badge_mesh
+	chest_badge.position = Vector3(0, 0.16, -0.385)
+	chest_badge.material_override = orange_mat
+	player.add_child(chest_badge)
+	var tool := MeshInstance3D.new()
+	var tool_mesh := CylinderMesh.new()
+	tool_mesh.top_radius = 0.045
+	tool_mesh.bottom_radius = 0.07
+	tool_mesh.height = 0.82
+	tool.mesh = tool_mesh
+	tool.position = Vector3(0.57, -0.34, -0.28)
+	tool.rotation.z = deg_to_rad(22)
+	tool.material_override = dark_mat
+	player.add_child(tool)
 	add_child(player)
 	camera = Camera3D.new()
 	camera.position = Vector3(0, 7.5, 10.5)
@@ -337,7 +492,7 @@ func _build_hud() -> void:
 	clean_button.pressed.connect(_toggle_cleaning)
 	root.add_child(clean_button)
 	var save_button := Button.new()
-	save_button.text = "Ⅱ"
+	save_button.text = "СОХР."
 	save_button.position = Vector2(-72, 18)
 	save_button.size = Vector2(52, 48)
 	save_button.anchor_left = 1.0
@@ -407,8 +562,7 @@ func _clean_nearby() -> void:
 		_update_hud()
 		if cleaned_count >= tiles.size():
 			hint_label.text = "СЕКТОР ОЧИЩЕН  •  Отличная работа, оператор!"
-		if cleaned_count % 8 == 0:
-			_save_progress()
+		_save_progress()
 
 func _update_hud() -> void:
 	if hud_label:
