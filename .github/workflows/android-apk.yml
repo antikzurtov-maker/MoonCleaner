@@ -16,7 +16,7 @@ jobs:
   export-android:
     runs-on: ubuntu-latest
     container:
-      image: barichello/godot-ci:4.4.1
+      image: barichello/godot-ci:4.8
     steps:
       - name: Checkout
         uses: actions/checkout@v4
