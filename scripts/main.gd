@@ -18,6 +18,7 @@ var progress_label: Label
 var hint_label: Label
 var clean_button: Button
 var move_buttons: Dictionary = {}
+var saved_tiles: Array = []
 
 var mat_ground: StandardMaterial3D
 var mat_dust: StandardMaterial3D
@@ -147,9 +148,13 @@ func _build_terrain() -> void:
 			mesh.size = Vector3(TILE_SIZE - 0.08, 0.07, TILE_SIZE - 0.08)
 			tile.mesh = mesh
 			tile.position = Vector3((x - GRID_SIZE / 2.0 + 0.5) * TILE_SIZE, 0.09, (z - GRID_SIZE / 2.0 + 0.5) * TILE_SIZE)
-			tile.material_override = mat_dust
+			var tile_index := tiles.size()
+			var already_clean := saved_tiles.has(tile_index)
+			tile.material_override = mat_clean if already_clean else mat_dust
 			add_child(tile)
-			tiles.append({"node": tile, "clean": false, "position": tile.position})
+			tiles.append({"node": tile, "clean": already_clean, "position": tile.position})
+			if already_clean:
+				cleaned_count += 1
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()
@@ -333,7 +338,11 @@ func _update_hud() -> void:
 		progress_label.text = "ОЧИЩЕНО  %d / %d" % [cleaned_count, tiles.size()]
 
 func _save_progress() -> void:
-	var data := {"cleaned_count": cleaned_count, "dust_total": dust_total, "credits": credits}
+	var cleaned_indices: Array[int] = []
+	for i in range(tiles.size()):
+		if tiles[i]["clean"]:
+			cleaned_indices.append(i)
+	var data := {"cleaned_count": cleaned_count, "dust_total": dust_total, "credits": credits, "cleaned_tiles": cleaned_indices}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(data))
@@ -350,6 +359,9 @@ func _load_progress() -> void:
 	var parsed = JSON.parse_string(file.get_as_text())
 	file.close()
 	if parsed is Dictionary:
-		cleaned_count = int(parsed.get("cleaned_count", 0))
+		cleaned_count = 0
 		dust_total = int(parsed.get("dust_total", 0))
 		credits = int(parsed.get("credits", 0))
+		var stored_tiles = parsed.get("cleaned_tiles", [])
+		if stored_tiles is Array:
+			saved_tiles = stored_tiles
