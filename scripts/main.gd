@@ -27,6 +27,8 @@ var camera_yaw := 0.0
 var camera_pitch := 0.48
 var camera_distance := 8.5
 var clean_timer := 0.0
+var drag_camera := false
+var last_touch_position := Vector2.ZERO
 
 class VirtualJoystick extends Control:
 	signal vector_changed(value: Vector2)
